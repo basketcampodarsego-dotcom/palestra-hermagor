@@ -33,7 +33,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 
 <section><h2>Ambienti</h2>
 <div class="grid" id="ambienti"></div>
-<p class="small">Presenza e luce sono rilevate dai sensori di presenza dove già collegati; gli altri locali verranno aggiunti man mano.</p>
+<p class="small">Presenza: sensori di movimento e di presenza di ogni locale. Luce: sensori di luminosità in pista e PalaVetro.</p>
 </section>
 
 <section><h2>Sicurezza e dispositivi</h2>
@@ -106,20 +106,25 @@ function disegnaAdesso(L){
   } else h+=tile('Dati in tempo reale','non disponibili','riprovare più tardi','mute');
   document.getElementById('adesso').innerHTML=h;
 }
-const AMB=[['Pista','pista','sensor.t150_soppalco_umidita','binary_sensor.presence_sensor_occsensor_occupazione','sensor.presence_sensor_lightsensor_illuminamento'],
- ['PalaVetro','palavetro','sensor.t150_palavetro_umidita','binary_sensor.presence_sensor_occsensor_occupazione_2','sensor.presence_sensor_lightsensor_illuminamento_2'],
- ['Corridoio','corridoio','sensor.t150_corridoio_umidita'],['Spogliatoio M','spogliatoio_m','sensor.t150_spogliatoio_m_umidita'],
- ['Spogliatoio F','spogliatoio_f','sensor.t150_spogliatoio_f_umidita'],['Esterno','esterno','sensor.tapo_t310_umidita']];
+const AMB=[['Pista','pista','sensor.t150_soppalco_umidita',['binary_sensor.presence_sensor_occsensor_occupazione','binary_sensor.t150_soppalco_movimento'],'sensor.presence_sensor_lightsensor_illuminamento'],
+ ['PalaVetro','palavetro','sensor.t150_palavetro_umidita',['binary_sensor.presence_sensor_occsensor_occupazione_2','binary_sensor.t150_palavetro_movimento'],'sensor.presence_sensor_lightsensor_illuminamento_2'],
+ ['Corridoio','corridoio','sensor.t150_corridoio_umidita',['binary_sensor.t150_corridoio_movimento']],
+ ['Spogliatoio M','spogliatoio_m','sensor.t150_spogliatoio_m_umidita',['binary_sensor.t150_spogliatoio_m_movimento']],
+ ['Spogliatoio F','spogliatoio_f','sensor.t150_spogliatoio_f_umidita',['binary_sensor.t150_spogliatoio_f_movimento']],
+ ['Esterno','esterno','sensor.tapo_t310_umidita',[]]];
+const pulisci=n=>String(n||'').replace(/Motion|Movimento|TempSensor|Occupazione|Presence Sensor/gi,'').replace(/\s+/g,' ').trim();
 function disegnaAmbienti(L){
   if(!L){document.getElementById('ambienti').innerHTML='<p class="mute">Dati in tempo reale non disponibili.</p>';return}
   const A=L.adesso||{},U=L.umidita||{},P=L.presenza||{},X=L.luce||{},usati=new Set();
   let h='';
-  AMB.forEach(([n,t,u,p,x])=>{usati.add(p);usati.add(x);
+  AMB.forEach(([n,t,u,ps,x])=>{ps.forEach(p=>usati.add(p));usati.add(x);
     let s=[];if(U[u])s.push('umidità '+Math.round(U[u].v)+'%');
-    if(p&&P[p])s.push(P[p].presenza?'<b>presenza</b>':'vuoto');
+    const pr=ps.map(p=>P[p]).filter(Boolean);
+    if(pr.length){const on=pr.find(q=>q.presenza);const ult=pr.map(q=>new Date(q.t)).filter(d=>!isNaN(d)).sort((a,b)=>b-a)[0];
+      s.push(on?'<b>presenza adesso</b>':'vuoto'+(ult?' · ultimo movimento '+quando(ult):''));}
     if(x&&X[x])s.push('luce '+Math.round(X[x].lux)+' lx');
     h+=tile(n,A[t]?f1(A[t].v)+' °C':'–',s.join(' · ')||'&nbsp;');});
-  Object.keys(P).filter(k=>!usati.has(k)).forEach(k=>h+=tile(P[k].nome,P[k].presenza?'Presenza':'Vuoto','ultimo cambio: '+quando(P[k].t)));
+  Object.keys(P).filter(k=>!usati.has(k)).forEach(k=>h+=tile(pulisci(P[k].nome)||k,P[k].presenza?'Presenza':'Vuoto','ultimo cambio: '+quando(P[k].t),P[k].presenza?'':'mute'));
   const R=L.robot||{};Object.keys(R).forEach(k=>h+=tile('Robot '+R[k].nome,{docked:'In base',cleaning:'Pulisce',returning:'Rientra',idle:'Fermo',error:'Errore'}[R[k].stato]||R[k].stato,quando(R[k].t)));
   document.getElementById('ambienti').innerHTML=h;
 }
@@ -175,11 +180,11 @@ function disegnaSicur(L){
   if(al)h+=tile('Allarme',al.stato==='on'?'Inserito':al.stato==='off'?'Disinserito':'Non raggiungibile','ultimo cambio: '+quando(al.t),al.stato==='on'?'ok':al.stato==='off'?'':'bad');
   const P=L.porte,ks=Object.keys(P),ap=ks.filter(k=>P[k].aperta),nr=ks.filter(k=>P[k].stato&&!['on','off'].includes(P[k].stato));
   h+=tile('Porte',ap.length?(ap.length==1?'1 aperta':ap.length+' aperte'):'Tutte chiuse',ks.length+' sensori'+(nr.length?' · '+nr.length+' non raggiungibili':''),ap.length?'warn':'ok');
-  const B=Object.values(L.batterie||{}),bl=B.filter(b=>b.v<20);
+  const B=Object.entries(L.batterie||{}).filter(([k])=>!/cph|battery_level|ecodeebot/.test(k)).map(([k,v])=>v),bl=B.filter(b=>b.v<20);
   if(B.length)h+=tile('Batterie sensori',bl.length?(bl.length==1?'1 scarica':bl.length+' scariche'):'Tutte OK',bl.map(b=>b.nome.replace(/ ?Batteria/i,'')+' '+Math.round(b.v)+'%').join(', ')||B.length+' sensori controllati',bl.length?'warn':'ok');
   el('sicur').innerHTML=h;
   el('porte').innerHTML='<table><tr><th>Porta</th><th>Stato</th><th>Ultimo cambio</th></tr>'+ks.sort().map(k=>{const p=P[k],st=p.stato&&!['on','off'].includes(p.stato)?'<span class="bad">non raggiungibile</span>':p.aperta?'<span class="warn">aperta</span>':'chiusa';return `<tr><td>${k}</td><td>${st}</td><td>${quando(p.t)}</td></tr>`}).join('')+'</table>';
-  el('disp').innerHTML=Object.keys(D).map(k=>{const ok=!['unavailable','unknown'].includes(D[k].stato);return `<span class="pill">${NOMI_DISP[k]||D[k].nome}: <b class="${ok?'ok':'bad'}">${ok?'collegato':'non raggiungibile'}</b></span>`}).join('')||'—';
+  el('disp').innerHTML=Object.keys(D).filter(k=>NOMI_DISP[k]).map(k=>{const ok=!['unavailable','unknown'].includes(D[k].stato);return `<span class="pill">${NOMI_DISP[k]||D[k].nome}: <b class="${ok?'ok':'bad'}">${ok?'collegato':'non raggiungibile'}</b></span>`}).join('')||'—';
 }
 function tutto(L){
   let ult=null;
