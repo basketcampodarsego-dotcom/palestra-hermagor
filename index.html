@@ -9,7 +9,7 @@
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1d2430;--mute:#667085;--line:#e4e7ec;--blue:#1f5fa8;--orange:#d9480f;--green:#2b8a3e;--amber:#e8590c;--red:#c92a2a}
 *{box-sizing:border-box}body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45}
-header{background:#14365e;color:#fff;padding:18px 16px 14px}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.85;font-size:13px}
+header{background:#14365e;color:#fff;padding:18px 16px 14px}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.85;font-size:13px}header .bad{color:#ffc9c9;font-weight:600}
 main{max-width:980px;margin:0 auto;padding:12px}
 section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
 h2{font-size:16px;margin:0 0 10px}h3{font-size:14px;margin:12px 0 6px;color:var(--mute);font-weight:600}
@@ -159,7 +159,12 @@ function disegnaCal(){
   document.getElementById('ore').innerHTML='<table><tr><th>Utilizzatore</th><th>Ore/settimana</th><th>%</th></tr>'+Object.entries(O).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k}</td><td>${f1(v)}</td><td>${Math.round(v/tot*100)}%</td></tr>`).join('')+`<tr><th>Totale</th><th>${f1(tot)}</th><th></th></tr></table>`;
 }
 function tutto(L){
-  document.getElementById('agg').textContent=L&&L.aggiornato?'aggiornato '+quando(L.aggiornato):'dati in tempo reale non disponibili';
+  let ult=null;
+  if(L){[L.adesso,L.presenza,L.luce,L.umidita,L.robot].forEach(o=>Object.values(o||{}).forEach(x=>{if(x&&x.t){const d=new Date(x.t);if(!ult||d>ult)ult=d}}));
+    if(L.ultimo_movimento){const d=new Date(L.ultimo_movimento);if(!ult||d>ult)ult=d}}
+  const fmt=d=>d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'})+' alle '+hm(d);
+  document.getElementById('agg').textContent=ult?'ultimo dato raccolto: '+fmt(ult):'dati in tempo reale non disponibili';
+  if(ult){const v=(Date.now()-ult)/60000;document.getElementById('agg').className=v>60?'bad':'';}
   disegnaAdesso(L);disegnaAmbienti(L);disegnaRisc(L);grafTemp(L);
 }
 grafGas();disegnaCal();
