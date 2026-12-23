@@ -130,9 +130,12 @@ function disegnaAmbienti(L){
 }
 function disegnaRisc(L){
   const A=L&&L.adesso||{},I=S.impostazione;
-  const m=A.mantenimento?A.mantenimento.v:I.mantenimento,b=A.boost?A.boost.v:I.boost;
-  let h=tile('Impostazione',`${m} / ${b} °C`,'mantenimento / boost (acqua del pavimento)');
-  h+=tile('Boost notturno',I.orario,'tutti i giorni');
+  const m=A.mantenimento?+A.mantenimento.v:I.mantenimento,b=A.boost?+A.boost.v:I.boost;
+  const bi=A.boost_inizio?+A.boost_inizio.v:null,bf=A.boost_fine?+A.boost_fine.v:null;
+  const ore=x=>{const hh=Math.floor(x),mm=Math.round((x-hh)*60);return hh+':'+String(mm).padStart(2,'0');};
+  const off=(bi!==null&&bf!==null&&bi===bf)||b<=m;
+  let h=tile('Impostazione',off?`${m} °C fisso`:`${m} / ${b} °C`,off?'mantenimento, boost spento (acqua del pavimento)':'mantenimento / boost (acqua del pavimento)');
+  h+=tile('Boost notturno',off?'spento':(bi!==null?`${ore(bi)}–${ore(bf)}`:I.orario),off?'':'tutti i giorni');
   h+=tile('Obiettivo pista','16,5–18 °C','almeno 16 alle 7:30');
   document.getElementById('risc').innerHTML=h;
 }
