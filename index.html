@@ -71,7 +71,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 <p><b>Accessi.</b> Ogni gruppo usa la palestra nella propria fascia oraria e chiude al termine. Le chiavi sono affidate ai referenti di ciascun utilizzatore, compresi quelli del Comune e della scuola. Entro la fine della stagione è prevista la sostituzione della serratura e delle chiavi, per evitare abusi e accessi non autorizzati.</p>
 </section>
 </main>
-<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. Versione della pagina: 11 del 26/12/2026. <span id="fonte"></span></footer>
+<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 11.1 del 26/12/2026. <span id="fonte"></span></footer>
 
 <script>
 const URL_DATI = "https://script.google.com/macros/s/AKfycbz0OlMD15AsP5fjhoaWyaRegHA_lwuELTU9lABY7C_tP4-8EaPhZF7pLigEYoN-ltqj/exec";
@@ -161,17 +161,19 @@ function disegnaRisc(L){
   h+=tile('Obiettivo pista','16,5–18 °C','almeno 16 alle 7:30');
   document.getElementById('risc').innerHTML=h;
 }
+let gTemp=null;
 function grafTemp(L){
   const G=Object.assign({},S.storico);
   if(L&&L.giorni)Object.entries(L.giorni).forEach(([k,v])=>{G[k]=Object.assign({},G[k]||{},v)});
   const ks=Object.keys(G).sort().slice(-35);
-  new Chart(document.getElementById('cTemp'),{type:'line',data:{labels:ks.map(k=>k.slice(8)+'/'+k.slice(5,7)),datasets:[
+  if(gTemp)gTemp.destroy();
+  gTemp=new Chart(document.getElementById('cTemp'),{type:'line',data:{labels:ks.map(k=>k.slice(8)+'/'+k.slice(5,7)),datasets:[
     {label:'Pista 7:30',data:ks.map(k=>G[k].p730),borderColor:'#1f5fa8',backgroundColor:'#1f5fa8',tension:.2,spanGaps:true},
     {label:'Pista minimo',data:ks.map(k=>G[k].pmin),borderColor:'#9ec5f0',pointRadius:0,borderDash:[4,3]},
     {label:'Pista massimo',data:ks.map(k=>G[k].pmax),borderColor:'#5c8fd1',pointRadius:0,borderDash:[4,3]},
     {label:'Esterno minimo',data:ks.map(k=>G[k].emin),borderColor:'#98a2b3',pointRadius:0},
     {label:'Esterno massimo',data:ks.map(k=>G[k].emax),borderColor:'#d0d5dd',pointRadius:0}]},
-    options:{plugins:{legend:{labels:{boxWidth:10,font:{size:10}}}},scales:{y:{title:{display:true,text:'°C'}}}}});
+    options:{animation:false,plugins:{legend:{labels:{boxWidth:10,font:{size:10}}}},scales:{y:{title:{display:true,text:'°C'}}}}});
 }
 function grafGas(){
   const D=S.gas_giorno,ks=Object.keys(D).sort().slice(-60);
@@ -221,7 +223,15 @@ function tutto(L){
   disegnaAdesso(L);disegnaAmbienti(L);disegnaSicur(L);disegnaRisc(L);grafTemp(L);
 }
 grafGas();disegnaCal();
-fetch(URL_DATI).then(r=>r.json()).then(tutto).catch(()=>tutto(null));
+// aggiornamento automatico ogni 5 minuti e quando si torna sulla pagina
+const OGNI=5*60000;let ultimi=null,letto=0;
+function aggiorna(){
+  letto=Date.now();
+  return fetch(URL_DATI,{cache:'no-store'}).then(r=>r.json()).then(L=>{ultimi=L}).catch(()=>{}).then(()=>{disegnaCal();tutto(ultimi)});
+}
+aggiorna();
+setInterval(()=>{if(!document.hidden)aggiorna()},OGNI);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-letto>60000)aggiorna()});
 </script>
 </body>
 </html>
