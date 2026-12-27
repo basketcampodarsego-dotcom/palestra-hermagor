@@ -33,7 +33,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 
 <section><h2>Ambienti</h2>
 <div class="grid" id="ambienti"></div>
-<p class="small">Presenza: sensori di movimento e di presenza, aggiornati ogni 15 minuti. In corridoio la presenza è confermata quando la rilevano due sensori diversi. “Non disponibile”: il sensore non sta trasmettendo il dato. Durante le pulizie automatiche i sensori possono rilevare i robot. Luce: sensori di luminosità in pista e PalaVetro.</p>
+<p class="small">Presenza: sensori di movimento e di presenza, aggiornati ogni 15 minuti. In corridoio la presenza è confermata quando la rilevano due sensori diversi. “Non disponibile”: il sensore non sta trasmettendo il dato. Durante le pulizie automatiche i sensori possono rilevare i robot. Luce: sensori di luminosità di ogni locale.</p>
 </section>
 
 <section><h2>Sicurezza e dispositivi</h2>
@@ -71,7 +71,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 <p><b>Accessi.</b> Ogni gruppo usa la palestra nella propria fascia oraria e chiude al termine. Le chiavi sono affidate ai referenti di ciascun utilizzatore, compresi quelli del Comune e della scuola. Entro la fine della stagione è prevista la sostituzione della serratura e delle chiavi, per evitare abusi e accessi non autorizzati.</p>
 </section>
 </main>
-<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 11.1 del 26/12/2026. <span id="fonte"></span></footer>
+<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 12 del 27/12/2026. <span id="fonte"></span></footer>
 
 <script>
 const URL_DATI = "https://script.google.com/macros/s/AKfycbz0OlMD15AsP5fjhoaWyaRegHA_lwuELTU9lABY7C_tP4-8EaPhZF7pLigEYoN-ltqj/exec";
@@ -111,9 +111,9 @@ function disegnaAdesso(L){
 }
 const AMB=[['Pista','pista','sensor.t150_soppalco_umidita',/soppalco/i,'sensor.presence_sensor_lightsensor_illuminamento'],
  ['PalaVetro','palavetro','sensor.t150_palavetro_umidita',/palavetro/i,'sensor.presence_sensor_lightsensor_illuminamento_2'],
- ['Corridoio','corridoio','sensor.t150_corridoio_umidita',/corridoio/i],
- ['Spogliatoio M','spogliatoio_m','sensor.t150_spogliatoio_m_umidita',/spogliatoio m\b/i],
- ['Spogliatoio F','spogliatoio_f','sensor.t150_spogliatoio_f_umidita',/spogliatoio f\b/i],
+ ['Corridoio','corridoio','sensor.t150_corridoio_umidita',/corridoio/i,'sensor.presence_sensor_lightsensor_illuminamento_3'],
+ ['Spogliatoio M','spogliatoio_m','sensor.t150_spogliatoio_m_umidita',/spogliatoio m\b/i,'sensor.presence_sensor_lightsensor_illuminamento_5'],
+ ['Spogliatoio F','spogliatoio_f','sensor.t150_spogliatoio_f_umidita',/spogliatoio f\b/i,'sensor.presence_sensor_lightsensor_illuminamento_4'],
  ['Esterno','esterno','sensor.tapo_t310_umidita',null]];
 const ND='Non disponibile';
 const cambio=t=>t?'ultimo cambio: '+quando(t):'';
@@ -141,12 +141,13 @@ function disegnaAmbienti(L){
   const A=L.adesso||{},U=L.umidita||{},P=L.presenza||{},X=L.luce||{},rb=robotAttivo(L);
   let h='';
   AMB.forEach(([n,t,u,re,x])=>{
-    let s=[];if(U[u])s.push('umidità '+Math.round(U[u].v)+'%');
+    if(n==='PalaVetro'&&new Date()<new Date('2026-12-30T20:00:00+01:00')){h+=tile(n,'–','sensore in uso per una misura temporanea sul pavimento della pista','mute');return}
+    let s=[];const um=U[u]||A[t+'_umidita'];if(um)s.push('umidità '+Math.round(um.v)+'%');
     if(n==='Corridoio'){const c=corridoio(L);s.push((c.on?'<b>'+c.v.toLowerCase()+'</b>':c.v===ND?'presenza non disponibile':'vuoto')+(c.s?' · '+c.s:''));}
     else if(re){const q=sensori(L,re);s.push(q.on===null?'presenza non disponibile':q.on?'<b>presenza adesso</b>'+(rb?' · robot in funzione':''):'vuoto'+(q.t?' · '+cambio(q.t):''));}
     if(x&&X[x])s.push('luce '+Math.round(X[x].lux)+' lx');
     h+=tile(n,A[t]?f1(A[t].v)+' °C':'–',s.join(' · ')||'&nbsp;');});
-  Object.keys(P).filter(k=>!AMB.some(a=>a[3]&&a[3].test(P[k].nome||''))).forEach(k=>{const ok=attivo(k,P[k]);h+=tile(pulisci(P[k].nome)||k,!ok?ND:P[k].presenza?'Presenza':'Vuoto',ok?cambio(P[k].t):'',ok&&P[k].presenza?'':'mute')});
+  Object.keys(P).filter(k=>!(/_occupazione$/.test(k)&&P[k.replace(/_occupazione$/,'_movimento')])&&!AMB.some(a=>a[3]&&a[3].test(P[k].nome||''))).forEach(k=>{const ok=attivo(k,P[k]);h+=tile(pulisci(P[k].nome)||k,!ok?ND:P[k].presenza?'Presenza':'Vuoto',ok?cambio(P[k].t):'',ok&&P[k].presenza?'':'mute')});
   const R=L.robot||{};Object.keys(R).forEach(k=>h+=tile('Robot '+R[k].nome,{docked:'In base',cleaning:'Pulisce',returning:'Rientra',idle:'Fermo',error:'Errore'}[R[k].stato]||R[k].stato,quando(R[k].t)));
   document.getElementById('ambienti').innerHTML=h;
 }
@@ -198,7 +199,7 @@ function disegnaCal(){
   document.getElementById('ore').innerHTML='<table><tr><th>Utilizzatore</th><th>Ore/settimana</th><th>%</th></tr>'+Object.entries(O).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k}</td><td>${f1(v)}</td><td>${Math.round(v/tot*100)}%</td></tr>`).join('')+`<tr><th>Totale</th><th>${f1(tot)}</th><th></th></tr></table>`;
 }
 
-const NOMI_DISP={'switch.s112_senza_nome_allarme_inserito_s112_pista':'Allarme','switch.s112_senza_nome_orologio_s112_scuola':'Modulo scuola','siren.hub_arbitri':'Hub arbitri','siren.soppalco_hub_soppalco':'Hub soppalco','siren.hub_deposito':'Hub deposito'};
+const NOMI_DISP={'switch.s112_senza_nome_allarme_inserito_s112_pista':'Allarme','switch.s112_senza_nome_orologio_s112_scuola':'Modulo scuola','siren.hub_arbitri':'Hub arbitri','siren.soppalco_hub_soppalco':'Hub soppalco','siren.hub_deposito':'Hub deposito','siren.hub_corridoio':'Hub corridoio'};
 function disegnaSicur(L){
   const el=id=>document.getElementById(id);
   if(!L||!L.porte){el('sicur').innerHTML='<p class="mute">Dati non disponibili.</p>';return}
@@ -207,8 +208,11 @@ function disegnaSicur(L){
   if(al)h+=tile('Allarme',al.stato==='on'?'Inserito':al.stato==='off'?'Disinserito':'Non raggiungibile','ultimo cambio: '+quando(al.t),al.stato==='on'?'ok':al.stato==='off'?'':'bad');
   const P=L.porte,ks=Object.keys(P),ap=ks.filter(k=>P[k].aperta),nr=ks.filter(k=>P[k].stato&&!['on','off'].includes(P[k].stato));
   h+=tile('Porte',ap.length?(ap.length==1?'1 aperta':ap.length+' aperte'):'Tutte chiuse',ks.length+' sensori'+(nr.length?' · '+nr.length+' non raggiungibili':''),ap.length?'warn':'ok');
-  const B=Object.entries(L.batterie||{}).filter(([k])=>!/cph|battery_level|ecodeebot/.test(k)).map(([k,v])=>v),bl=B.filter(b=>b.v<20);
-  if(B.length)h+=tile('Batterie sensori',bl.length?(bl.length==1?'1 scarica':bl.length+' scariche'):'Tutte OK',bl.map(b=>b.nome.replace(/ ?Batteria/i,'')+' '+Math.round(b.v)+'%').join(', ')||B.length+' sensori controllati',bl.length?'warn':'ok');
+  const fuori=k=>/cph|battery_level|ecodeebot|tablet/.test(k);
+  const B=Object.entries(L.batterie||{}).filter(([k])=>!fuori(k)).map(([k,v])=>({n:v.nome,b:v.v<20}));
+  Object.entries(L.batterie_scariche||{}).forEach(([k,v])=>{if(!fuori(k)&&!(L.batterie||{})[k.replace('binary_sensor.','sensor.')]&&['on','off'].includes(v.stato))B.push({n:v.nome,b:v.stato==='on'})});
+  const bl=B.filter(b=>b.b);
+  if(B.length)h+=tile('Batterie sensori',bl.length?(bl.length==1?'1 scarica':bl.length+' scariche'):'Tutte OK',bl.map(b=>String(b.n).replace(/ ?Batteria/i,'').trim()).join(', ')||B.length+' sensori controllati',bl.length?'warn':'ok');
   el('sicur').innerHTML=h;
   el('porte').innerHTML='<table><tr><th>Porta</th><th>Stato</th><th>Ultimo cambio</th></tr>'+ks.sort().map(k=>{const p=P[k],st=p.stato&&!['on','off'].includes(p.stato)?'<span class="bad">non raggiungibile</span>':p.aperta?'<span class="warn">aperta</span>':'chiusa';return `<tr><td>${k}</td><td>${st}</td><td>${quando(p.t)}</td></tr>`}).join('')+'</table>';
   el('disp').innerHTML=Object.keys(D).filter(k=>NOMI_DISP[k]).map(k=>{const ok=!['unavailable','unknown'].includes(D[k].stato);return `<span class="pill">${NOMI_DISP[k]||D[k].nome}: <b class="${ok?'ok':'bad'}">${ok?'collegato':'non raggiungibile'}</b></span>`}).join('')||'—';
