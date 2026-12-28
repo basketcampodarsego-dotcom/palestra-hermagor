@@ -33,7 +33,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 <form id="modulo"><label for="ut">Utente</label><input id="ut" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
 <label for="pw">Password</label><div class="pw"><input id="pw" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required><button id="vedi" type="button" aria-controls="pw" aria-pressed="false">Mostra</button></div>
 <button id="entra" type="submit">Entra</button><div id="msg" role="status"></div></form>
-<p class="small">L'accesso termina quando si chiude la pagina o si preme “Esci”. Il browser può proporre di salvare la password: si può accettare o rifiutare.</p></section></div>
+<p class="small">L'accesso termina quando si chiude o si ricarica la pagina, o si preme “Esci”. Il browser può proporre di salvare la password: si può accettare o rifiutare.</p></section></div>
 <main hidden>
 
 <section><h2>Adesso</h2>
@@ -76,7 +76,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 
 <section><h2>Come funziona</h2><div id="come"></div></section>
 </main>
-<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 14 del 28/12/2026. <button id="esci" type="button" hidden>Esci</button></footer>
+<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 15 del 28/12/2026. <button id="esci" type="button" hidden>Esci</button></footer>
 
 <script>
 const URL_DATI = "https://script.google.com/macros/s/AKfycbz0OlMD15AsP5fjhoaWyaRegHA_lwuELTU9lABY7C_tP4-8EaPhZF7pLigEYoN-ltqj/exec";
@@ -233,8 +233,9 @@ function tutto(L){
 }
 // accesso: utente e password si verificano nello script; qui resta solo un codice di accesso
 const el=id=>document.getElementById(id),MEM='palestra_accesso';
-let gettone=null;try{localStorage.removeItem(MEM);gettone=sessionStorage.getItem(MEM)}catch(e){}
-function ricorda(t){gettone=t;try{t?sessionStorage.setItem(MEM,t):sessionStorage.removeItem(MEM)}catch(e){}}
+let gettone=null; // resta solo in memoria: ricaricando la pagina si chiede di nuovo l'accesso
+try{localStorage.removeItem(MEM);sessionStorage.removeItem(MEM)}catch(e){}
+function ricorda(t){gettone=t}
 function chiedi(corpo){return fetch(URL_DATI,{method:'POST',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(corpo)}).then(r=>r.json())}
 function fuori(testo){ricorda(null);S=null;ultimi=null;document.querySelector('main').hidden=true;el('riga').hidden=true;el('esci').hidden=true;el('login').hidden=false;el('msg').textContent=testo||''}
 function mostra(r){
@@ -264,7 +265,7 @@ el('modulo').addEventListener('submit',ev=>{
   }).catch(()=>{el('msg').className='bad';el('msg').textContent='Servizio non raggiungibile, riprovare tra poco.'}).then(()=>{b.disabled=false});
 });
 el('esci').addEventListener('click',()=>fuori('Uscita eseguita.'));
-if(gettone){el('login').hidden=false;el('msg').textContent='Caricamento…';aggiorna()}else fuori('');
+fuori('');
 setInterval(()=>{if(!document.hidden)aggiorna()},OGNI);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-letto>60000)aggiorna()});
 </script>
