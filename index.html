@@ -23,6 +23,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 #login{max-width:380px;margin:24px auto;padding:0 12px}#login label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
 #login input{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
 #login button{width:100%;margin-top:14px;font-size:16px;padding:11px;border:0;border-radius:8px;background:#14365e;color:#fff}#login button:disabled{opacity:.6}
+#login .pw{position:relative}#login .pw input{padding-right:92px}#login #vedi{position:absolute;right:0;top:0;height:100%;width:auto;margin:0;padding:0 14px;background:none;color:var(--blue);font-size:14px}
 #msg{min-height:20px;margin-top:10px;font-size:14px}#esci{background:none;border:0;color:var(--blue);text-decoration:underline;font-size:12px;padding:0}[hidden]{display:none!important}
 </style>
 </head>
@@ -30,9 +31,9 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 <header><h1>Palestra comunale Via Hermagor</h1><p>Campodarsego · situazione in tempo reale e andamento<span id="riga" hidden> · <span id="agg">caricamento…</span></span></p></header>
 <div id="login" hidden><section><h2>Accesso riservato</h2>
 <form id="modulo"><label for="ut">Utente</label><input id="ut" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-<label for="pw">Password</label><input id="pw" name="password" type="password" autocomplete="current-password" required>
+<label for="pw">Password</label><div class="pw"><input id="pw" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required><button id="vedi" type="button" aria-controls="pw" aria-pressed="false">Mostra</button></div>
 <button id="entra" type="submit">Entra</button><div id="msg" role="status"></div></form>
-<p class="small">L'accesso resta attivo su questo dispositivo finché non si preme “Esci”.</p></section></div>
+<p class="small">L'accesso termina quando si chiude la pagina o si preme “Esci”. Il browser può proporre di salvare la password: si può accettare o rifiutare.</p></section></div>
 <main hidden>
 
 <section><h2>Adesso</h2>
@@ -75,7 +76,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 
 <section><h2>Come funziona</h2><div id="come"></div></section>
 </main>
-<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 13 del 28/12/2026. <button id="esci" type="button" hidden>Esci</button></footer>
+<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 14 del 28/12/2026. <button id="esci" type="button" hidden>Esci</button></footer>
 
 <script>
 const URL_DATI = "https://script.google.com/macros/s/AKfycbz0OlMD15AsP5fjhoaWyaRegHA_lwuELTU9lABY7C_tP4-8EaPhZF7pLigEYoN-ltqj/exec";
@@ -232,8 +233,8 @@ function tutto(L){
 }
 // accesso: utente e password si verificano nello script; qui resta solo un codice di accesso
 const el=id=>document.getElementById(id),MEM='palestra_accesso';
-let gettone=null;try{gettone=localStorage.getItem(MEM)}catch(e){}
-function ricorda(t){gettone=t;try{t?localStorage.setItem(MEM,t):localStorage.removeItem(MEM)}catch(e){}}
+let gettone=null;try{localStorage.removeItem(MEM);gettone=sessionStorage.getItem(MEM)}catch(e){}
+function ricorda(t){gettone=t;try{t?sessionStorage.setItem(MEM,t):sessionStorage.removeItem(MEM)}catch(e){}}
 function chiedi(corpo){return fetch(URL_DATI,{method:'POST',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(corpo)}).then(r=>r.json())}
 function fuori(testo){ricorda(null);S=null;ultimi=null;document.querySelector('main').hidden=true;el('riga').hidden=true;el('esci').hidden=true;el('login').hidden=false;el('msg').textContent=testo||''}
 function mostra(r){
@@ -251,10 +252,14 @@ function aggiorna(){
     if(r.accesso==='ok')mostra(r);else fuori('Accesso scaduto o password cambiata: inserire di nuovo i dati.');
   }).catch(()=>{if(g!==gettone)return;if(S){disegnaCal();tutto(ultimi)}else{el('login').hidden=false;el('msg').textContent='Servizio non raggiungibile: nuovo tentativo tra poco.'}});
 }
+function vediPw(si){el('pw').type=si?'text':'password';el('vedi').textContent=si?'Nascondi':'Mostra';el('vedi').setAttribute('aria-pressed',si)}
+el('vedi').addEventListener('click',()=>{vediPw(el('pw').type==='password');el('pw').focus()});
+// chiede al browser di proporre il salvataggio: decide l'utente
+function proponiSalvataggio(u,p){try{if(window.PasswordCredential)navigator.credentials.store(new PasswordCredential({id:u,password:p})).catch(()=>{})}catch(e){}}
 el('modulo').addEventListener('submit',ev=>{
-  ev.preventDefault();const b=el('entra');b.disabled=true;el('msg').className='';el('msg').textContent='Verifica in corso…';
-  chiedi({azione:'accedi',utente:el('ut').value,password:el('pw').value}).then(r=>{
-    if(r.accesso==='ok'){ricorda(r.gettone);letto=Date.now();el('pw').value='';el('msg').textContent='';mostra(r)}
+  ev.preventDefault();vediPw(false);const u=el('ut').value.trim(),p=el('pw').value;const b=el('entra');b.disabled=true;el('msg').className='';el('msg').textContent='Verifica in corso…';
+  chiedi({azione:'accedi',utente:u,password:p}).then(r=>{
+    if(r.accesso==='ok'){ricorda(r.gettone);letto=Date.now();el('msg').textContent='';mostra(r);proponiSalvataggio(u,p);el('pw').value=''}
     else{el('msg').className='bad';el('msg').textContent=r.accesso==='non_configurato'?'Accesso non ancora configurato dal gestore.':'Utente o password non corretti.'}
   }).catch(()=>{el('msg').className='bad';el('msg').textContent='Servizio non raggiungibile, riprovare tra poco.'}).then(()=>{b.disabled=false});
 });
