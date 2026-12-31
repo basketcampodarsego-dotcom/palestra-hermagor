@@ -48,7 +48,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 
 <section><h2>Sicurezza e dispositivi</h2>
 <div class="grid" id="sicur"></div>
-<h3>Porte</h3><div id="porte"></div>
+<div id="porte"></div>
 <h3>Collegamento dei dispositivi</h3><div id="disp" class="small"></div>
 </section>
 
@@ -76,7 +76,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 
 <section><h2>Come funziona</h2><div id="come"></div></section>
 </main>
-<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 16 del 31/12/2026. <button id="esci" type="button" hidden>Esci</button></footer>
+<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 17 del 31/12/2026. <button id="esci" type="button" hidden>Esci</button></footer>
 
 <script>
 const URL_DATI = "https://script.google.com/macros/s/AKfycbz0OlMD15AsP5fjhoaWyaRegHA_lwuELTU9lABY7C_tP4-8EaPhZF7pLigEYoN-ltqj/exec";
@@ -109,7 +109,9 @@ function disegnaAdesso(L){
     h+=tile('Movimento in corridoio',co.v,co.s,co.on?'':'mute');
     const sp=[['M',sm],['F',sf]],si=sp.filter(x=>x[1].on).map(x=>x[0]),no=sp.filter(x=>x[1].on===null).map(x=>x[0]);
     h+=tile('Presenza negli spogliatoi',no.length==2?ND:si.length?'Rilevata: '+si.join(' e '):'Nessuno',no.length==2?'in attesa dei sensori':[no.length?no[0]+' non disponibile':'',si.length&&rb?'robot in funzione':'',cambio(Math.max(+sm.t||0,+sf.t||0)||null)].filter(Boolean).join(' · '),si.length?'':'mute');
-    h+=tile('Porte',L.porte_aperte.length?(L.porte_aperte.length==1?'1 aperta':L.porte_aperte.length+' aperte'):'Tutte chiuse',L.porte_aperte.join(', '),L.porte_aperte.length?'warn':'ok');
+    const pe=L.porte_aperte.filter(n=>!INTERNE.includes(n)),pi2=L.porte_aperte.filter(n=>INTERNE.includes(n)),nr=Object.keys(L.porte||{}).filter(n=>!INTERNE.includes(n)&&L.porte[n].stato&&!['on','off'].includes(L.porte[n].stato));
+    h+=tile('Porte esterne',pe.length?quante(pe.length):nr.length?ND:'Tutte chiuse',[pe.join(', '),nr.length?'non raggiungibili: '+nr.join(', '):''].filter(Boolean).join(' · '),pe.length||nr.length?'warn':'ok');
+    h+=tile('Porte interne',quante(pi2.length),pi2.join(', '));
     const LU=luci(L),acc=Object.keys(LU.st).filter(n=>LU.st[n]==='accesa'),inc=Object.keys(LU.st).filter(n=>LU.st[n]==='giorno'),no2=!Object.keys(LU.st).length;
     h+=tile('Luci accese',no2?ND:acc.length?acc.join(', '):inc.length?'Nessuna rilevata':'Nessuna',no2?'':inc.length?'luce del giorno in: '+inc.join(', '):'',acc.length?'warn':no2?'mute':'ok');
     h+=tile('Ultimo movimento',L.ultimo_movimento?quando(L.ultimo_movimento):'–','sensori interni');
@@ -223,6 +225,8 @@ function disegnaCal(){
   document.getElementById('ore').innerHTML='<table><tr><th>Utilizzatore</th><th>Ore/settimana</th><th>%</th></tr>'+Object.entries(O).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k}</td><td>${f1(v)}</td><td>${Math.round(v/tot*100)}%</td></tr>`).join('')+`<tr><th>Totale</th><th>${f1(tot)}</th><th></th></tr></table>`;
 }
 
+const INTERNE=['Segreteria','Spogliatoio M','Spogliatoio F','Deposito interno'];
+const quante=n=>n?(n==1?'1 aperta':n+' aperte'):'Tutte chiuse';
 const NOMI_DISP={'switch.s112_senza_nome_allarme_inserito_s112_pista':'Allarme','switch.s112_senza_nome_orologio_s112_scuola':'Modulo scuola','siren.soppalco_hub_soppalco':'Hub soppalco','siren.hub_deposito':'Hub deposito','siren.hub_corridoio':'Hub corridoio'};
 function disegnaSicur(L){
   const el=id=>document.getElementById(id);
@@ -230,15 +234,19 @@ function disegnaSicur(L){
   const D=L.dispositivi||{},al=D['switch.s112_senza_nome_allarme_inserito_s112_pista'];
   let h='';
   if(al)h+=tile('Allarme',al.stato==='on'?'Inserito':al.stato==='off'?'Disinserito':'Non raggiungibile','ultimo cambio: '+quando(al.t),al.stato==='on'?'ok':al.stato==='off'?'':'bad');
-  const P=L.porte,ks=Object.keys(P),ap=ks.filter(k=>P[k].aperta),nr=ks.filter(k=>P[k].stato&&!['on','off'].includes(P[k].stato));
-  h+=tile('Porte',ap.length?(ap.length==1?'1 aperta':ap.length+' aperte'):'Tutte chiuse',ks.length+' sensori'+(nr.length?' · '+nr.length+' non raggiungibili':''),ap.length?'warn':'ok');
+  const P=L.porte,ks=Object.keys(P).sort(),kE=ks.filter(k=>!INTERNE.includes(k)),kI=ks.filter(k=>INTERNE.includes(k));
+  const riq=(tit,q,esterne)=>{const ap=q.filter(k=>P[k].aperta),nr=q.filter(k=>P[k].stato&&!['on','off'].includes(P[k].stato));
+    return tile(tit,ap.length?quante(ap.length):nr.length?ND:'Tutte chiuse',[ap.join(', '),q.length+' sensori',nr.length?nr.length+' non raggiungibili':''].filter(Boolean).join(' · '),nr.length?'warn':esterne?(ap.length?'warn':'ok'):'')};
+  h+=riq('Porte esterne',kE,true)+riq('Porte interne',kI,false);
   const fuori=k=>/cph|battery_level|ecodeebot|tablet/.test(k);
   const B=Object.entries(L.batterie||{}).filter(([k])=>!fuori(k)).map(([k,v])=>({n:v.nome,b:v.v<20}));
   Object.entries(L.batterie_scariche||{}).forEach(([k,v])=>{if(!fuori(k)&&!(L.batterie||{})[k.replace('binary_sensor.','sensor.')]&&['on','off'].includes(v.stato))B.push({n:v.nome,b:v.stato==='on'})});
   const bl=B.filter(b=>b.b);
   if(B.length)h+=tile('Batterie sensori',bl.length?(bl.length==1?'1 scarica':bl.length+' scariche'):'Tutte OK',bl.map(b=>String(b.n).replace(/ ?Batteria/i,'').trim()).join(', ')||B.length+' sensori controllati',bl.length?'warn':'ok');
   el('sicur').innerHTML=h;
-  el('porte').innerHTML='<table><tr><th>Porta</th><th>Stato</th><th>Ultimo cambio</th></tr>'+ks.sort().map(k=>{const p=P[k],st=p.stato&&!['on','off'].includes(p.stato)?'<span class="bad">non raggiungibile</span>':p.aperta?'<span class="warn">aperta</span>':'chiusa';return `<tr><td>${k}</td><td>${st}</td><td>${quando(p.t)}</td></tr>`}).join('')+'</table>';
+  const righe=(q,esterne)=>q.map(k=>{const p=P[k],st=p.stato&&!['on','off'].includes(p.stato)?'<span class="bad">non raggiungibile</span>':p.aperta?(esterne?'<span class="warn">aperta</span>':'aperta'):'chiusa';return `<tr><td>${k}</td><td>${st}</td><td>${quando(p.t)}</td></tr>`}).join('');
+  const tab=(q,esterne)=>'<table style="table-layout:fixed"><tr><th>Porta</th><th>Stato</th><th>Ultimo cambio</th></tr>'+righe(q,esterne)+'</table>';
+  el('porte').innerHTML='<h3>Porte esterne</h3>'+tab(kE,true)+'<h3>Porte interne</h3>'+tab(kI,false)+'<p class="small">Le porte interne restano di norma aperte per le pulizie automatiche.</p>';
   el('disp').innerHTML=Object.keys(D).filter(k=>NOMI_DISP[k]).map(k=>{const ok=!['unavailable','unknown'].includes(D[k].stato);return `<span class="pill">${NOMI_DISP[k]||D[k].nome}: <b class="${ok?'ok':'bad'}">${ok?'collegato':'non raggiungibile'}</b></span>`}).join('')||'—';
 }
 function tutto(L){
