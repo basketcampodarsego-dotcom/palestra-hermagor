@@ -43,7 +43,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 
 <section><h2>Ambienti</h2>
 <div class="grid" id="ambienti"></div>
-<p class="small">Presenza: sensori di movimento e di presenza, aggiornati ogni 15 minuti. In corridoio la presenza è confermata quando la rilevano due sensori diversi. “Non disponibile”: il sensore non sta trasmettendo il dato. Durante le pulizie automatiche i sensori possono rilevare i robot. Luce: sensori di luminosità di ogni locale.</p>
+<p class="small">Presenza: sensori di movimento e di presenza, aggiornati ogni 15 minuti. In corridoio la presenza è confermata quando la rilevano due sensori diversi. “Non disponibile”: il sensore non sta trasmettendo il dato. Durante le pulizie automatiche i sensori possono rilevare i robot. Luci: rilevate dai sensori di luminosità di pista, corridoio e spogliatoi; con molta luce naturale lo stato non si può distinguere. Stanza arbitri, segreteria, soppalco, depositi e bagni non hanno un sensore di luce.</p>
 </section>
 
 <section><h2>Sicurezza e dispositivi</h2>
@@ -76,7 +76,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 
 <section><h2>Come funziona</h2><div id="come"></div></section>
 </main>
-<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 15 del 28/12/2026. <button id="esci" type="button" hidden>Esci</button></footer>
+<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 16 del 31/12/2026. <button id="esci" type="button" hidden>Esci</button></footer>
 
 <script>
 const URL_DATI = "https://script.google.com/macros/s/AKfycbz0OlMD15AsP5fjhoaWyaRegHA_lwuELTU9lABY7C_tP4-8EaPhZF7pLigEYoN-ltqj/exec";
@@ -110,6 +110,8 @@ function disegnaAdesso(L){
     const sp=[['M',sm],['F',sf]],si=sp.filter(x=>x[1].on).map(x=>x[0]),no=sp.filter(x=>x[1].on===null).map(x=>x[0]);
     h+=tile('Presenza negli spogliatoi',no.length==2?ND:si.length?'Rilevata: '+si.join(' e '):'Nessuno',no.length==2?'in attesa dei sensori':[no.length?no[0]+' non disponibile':'',si.length&&rb?'robot in funzione':'',cambio(Math.max(+sm.t||0,+sf.t||0)||null)].filter(Boolean).join(' · '),si.length?'':'mute');
     h+=tile('Porte',L.porte_aperte.length?(L.porte_aperte.length==1?'1 aperta':L.porte_aperte.length+' aperte'):'Tutte chiuse',L.porte_aperte.join(', '),L.porte_aperte.length?'warn':'ok');
+    const LU=luci(L),acc=Object.keys(LU.st).filter(n=>LU.st[n]==='accesa'),inc=Object.keys(LU.st).filter(n=>LU.st[n]==='giorno'),no2=!Object.keys(LU.st).length;
+    h+=tile('Luci accese',no2?ND:acc.length?acc.join(', '):inc.length?'Nessuna rilevata':'Nessuna',no2?'':inc.length?'luce del giorno in: '+inc.join(', '):'',acc.length?'warn':no2?'mute':'ok');
     h+=tile('Ultimo movimento',L.ultimo_movimento?quando(L.ultimo_movimento):'–','sensori interni');
   } else h+=tile('Dati in tempo reale','non disponibili','riprovare più tardi','mute');
   document.getElementById('adesso').innerHTML=h;
@@ -121,6 +123,23 @@ const AMB=[['Pista','pista','sensor.t150_soppalco_umidita',/soppalco/i,'sensor.p
  ['Spogliatoio F','spogliatoio_f','sensor.t150_spogliatoio_f_umidita',/spogliatoio f\b/i,'sensor.presence_sensor_lightsensor_illuminamento_4'],
  ['Esterno','esterno','sensor.tapo_t310_umidita',null]];
 const ND='Non disponibile';
+// altezza del sole sull'orizzonte (gradi): col buio la luce misurata è solo quella delle lampade
+function altezzaSole(d){const r=Math.PI/180,g=d/86400000-10957.5,M=(357.529+.98560028*g)*r,l=(280.459+.98564736*g+1.915*Math.sin(M)+.02*Math.sin(2*M))*r,e=23.439*r,
+  ra=Math.atan2(Math.cos(e)*Math.sin(l),Math.cos(l)),de=Math.asin(Math.sin(e)*Math.sin(l)),h=(280.46062+360.98564737*g+11.91)*r-ra,f=45.5*r;
+  return Math.asin(Math.sin(f)*Math.sin(de)+Math.cos(f)*Math.cos(de)*Math.cos(h))/r}
+// luci per ambiente: 'accesa', 'spenta', 'giorno' (non si distingue dalla luce naturale), null (dato assente)
+function luci(L){
+  const X=L.luce||{},lx={},st={};
+  AMB.forEach(a=>{const x=a[4]&&X[a[4]];if(x&&Date.now()-new Date(x.t)<60*60000)lx[a[0]]={v:+x.lux,t:x.t}});
+  Object.keys(lx).forEach(n=>{const v=lx[n].v,buio=altezzaSole(new Date(lx[n].t))<-5;
+    if(n==='PalaVetro')return;
+    if(v<12)st[n]='spenta';else if(buio)st[n]='accesa';else st[n]='giorno'});
+  // di giorno i due spogliatoi si confrontano: se uno è quasi al buio e l’altro no, lì la luce è accesa
+  const m=lx['Spogliatoio M'],f=lx['Spogliatoio F'];
+  if(m&&f){if(st['Spogliatoio M']==='giorno'&&m.v>=30&&f.v<8)st['Spogliatoio M']='accesa';
+    if(st['Spogliatoio F']==='giorno'&&f.v>=30&&m.v<4)st['Spogliatoio F']='accesa'}
+  return{lx,st};
+}
 const cambio=t=>t?'ultimo cambio: '+quando(t):'';
 const pulisci=n=>String(n||'').replace(/Motion|Movimento|TempSensor|Occupazione|Presence Sensor/gi,'').replace(/\s+/g,' ').trim();
 // un sensore è attivo se trasmette; il "Movimento" dei T150 oggi non arriva da Home Assistant
@@ -143,17 +162,17 @@ function corridoio(L){
 }
 function disegnaAmbienti(L){
   if(!L){document.getElementById('ambienti').innerHTML='<p class="mute">Dati in tempo reale non disponibili.</p>';return}
-  const A=L.adesso||{},U=L.umidita||{},P=L.presenza||{},X=L.luce||{},rb=robotAttivo(L);
+  const A=L.adesso||{},U=L.umidita||{},P=L.presenza||{},rb=robotAttivo(L),LU=luci(L);
   let h='';
   AMB.forEach(([n,t,u,re,x])=>{
-    if(n==='PalaVetro'&&new Date()<new Date('2026-12-30T20:00:00+01:00')){h+=tile(n,'–','sensore in uso per una misura temporanea sul pavimento della pista','mute');return}
     let s=[];const um=U[u]||A[t+'_umidita'];if(um)s.push('umidità '+Math.round(um.v)+'%');
     if(n==='Corridoio'){const c=corridoio(L);s.push((c.on?'<b>'+c.v.toLowerCase()+'</b>':c.v===ND?'presenza non disponibile':'vuoto')+(c.s?' · '+c.s:''));}
     else if(re){const q=sensori(L,re);s.push(q.on===null?'presenza non disponibile':q.on?'<b>presenza adesso</b>'+(rb?' · robot in funzione':''):'vuoto'+(q.t?' · '+cambio(q.t):''));}
-    if(x&&X[x])s.push('luce '+Math.round(X[x].lux)+' lx');
+    const lu=LU.st[n];
+    if(n!=='PalaVetro'&&x)s.push(lu==='accesa'?'<b class="warn">luce accesa</b>':lu==='spenta'?'luce spenta':lu==='giorno'?'luce: non distinguibile da quella del giorno':'luce non disponibile');
     h+=tile(n,A[t]?f1(A[t].v)+' °C':'–',s.join(' · ')||'&nbsp;');});
   Object.keys(P).filter(k=>!(/_occupazione$/.test(k)&&P[k.replace(/_occupazione$/,'_movimento')])&&!AMB.some(a=>a[3]&&a[3].test(P[k].nome||''))).forEach(k=>{const ok=attivo(k,P[k]);h+=tile(pulisci(P[k].nome)||k,!ok?ND:P[k].presenza?'Presenza':'Vuoto',ok?cambio(P[k].t):'',ok&&P[k].presenza?'':'mute')});
-  const R=L.robot||{};Object.keys(R).forEach(k=>h+=tile('Robot '+R[k].nome,{docked:'In base',cleaning:'Pulisce',returning:'Rientra',idle:'Fermo',error:'Errore'}[R[k].stato]||R[k].stato,quando(R[k].t)));
+  const R=L.robot||{};Object.keys(R).forEach(k=>h+=tile('Robot '+R[k].nome,{docked:'In base',cleaning:'Pulisce',returning:'Rientra',idle:'Fermo',paused:'In pausa',error:'Errore'}[R[k].stato]||R[k].stato,quando(R[k].t)));
   document.getElementById('ambienti').innerHTML=h;
 }
 function disegnaRisc(L){
