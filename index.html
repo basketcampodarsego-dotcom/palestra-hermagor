@@ -17,6 +17,7 @@ h2{font-size:16px;margin:0 0 10px}h3{font-size:14px;margin:12px 0 6px;color:var(
 .tile{border:1px solid var(--line);border-radius:10px;padding:10px}.tile .k{font-size:12px;color:var(--mute)}.tile .v{font-size:22px;font-weight:650}.tile .s{font-size:12px;color:var(--mute)}
 .big{font-size:18px;font-weight:650}.ok{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}.mute{color:var(--mute)}
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:600}
+.giorni{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}.giorni .v{font-size:17px;white-space:nowrap}.tile.cambia{border-color:var(--amber);background:#fff4e6}.tile.cambia .s{color:#a63c06;font-weight:600}.riga{padding:8px 0;border-bottom:1px solid var(--line)}.riga:last-child{border:0}
 .now{background:#e7f5ff}.small{font-size:12px;color:var(--mute)}canvas{max-width:100%}
 .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#eef2f6;margin:2px 4px 2px 0}
 footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:var(--mute)}
@@ -39,6 +40,14 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 <section><h2>Adesso</h2>
 <div class="grid" id="adesso"></div>
 <div id="avvisi" class="small" style="margin-top:8px"></div>
+</section>
+
+<section><h2>Prossimi giorni</h2>
+<h3 style="margin-top:0">Temperatura esterna prevista</h3>
+<div class="grid giorni" id="meteo"><p class="mute">Previsioni in caricamento…</p></div>
+<h3>Modifiche programmate al riscaldamento</h3>
+<div id="progr"></div>
+<p class="small">Previsioni per Campodarsego: <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0), aggiornate ogni ora. Possono differire di qualche grado dal sensore esterno della palestra.</p>
 </section>
 
 <section><h2>Ambienti</h2>
@@ -76,7 +85,7 @@ footer{max-width:980px;margin:0 auto;padding:4px 16px 24px;font-size:12px;color:
 
 <section><h2>Come funziona</h2><div id="come"></div></section>
 </main>
-<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 17 del 31/12/2026. <button id="esci" type="button" hidden>Esci</button></footer>
+<footer>Pagina di consultazione a cura del gestore (ASD Basket Campodarsego). Dati riassuntivi, senza dati personali. La pagina si aggiorna da sola ogni 5 minuti. Versione della pagina: 18 del 1/01/2027. <button id="esci" type="button" hidden>Esci</button></footer>
 
 <script>
 const URL_DATI = "https://script.google.com/macros/s/AKfycbz0OlMD15AsP5fjhoaWyaRegHA_lwuELTU9lABY7C_tP4-8EaPhZF7pLigEYoN-ltqj/exec";
@@ -249,6 +258,37 @@ function disegnaSicur(L){
   el('porte').innerHTML='<h3>Porte esterne</h3>'+tab(kE,true)+'<h3>Porte interne</h3>'+tab(kI,false)+'<p class="small">Le porte interne restano di norma aperte per le pulizie automatiche.</p>';
   el('disp').innerHTML=Object.keys(D).filter(k=>NOMI_DISP[k]).map(k=>{const ok=!['unavailable','unknown'].includes(D[k].stato);return `<span class="pill">${NOMI_DISP[k]||D[k].nome}: <b class="${ok?'ok':'bad'}">${ok?'collegato':'non raggiungibile'}</b></span>`}).join('')||'—';
 }
+// previsioni esterne: lette dal browser, una volta all'ora, solo dopo l'accesso
+const URL_METEO='https://api.open-meteo.com/v1/forecast?latitude=45.49&longitude=11.92&daily=temperature_2m_min,temperature_2m_max&timezone=Europe%2FRome&forecast_days=7';
+let meteo=null,meteoLetto=0,meteoErr=false;
+function leggiMeteo(){
+  if(Date.now()-meteoLetto<3600000)return;
+  meteoLetto=Date.now();
+  fetch(URL_METEO).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
+    const d=j.daily;if(!d||!d.time||!d.time.length)throw 0;
+    meteo=d.time.map((t,i)=>({g:t,min:d.temperature_2m_min[i],max:d.temperature_2m_max[i]}));meteoErr=false;
+  }).catch(()=>{meteoErr=true;meteoLetto=Date.now()-3300000}).then(()=>{if(S)disegnaProssimi(ultimi)});
+}
+const giornoBreve=k=>{const d=new Date(k+'T12:00');return GG[d.getDay()]+' '+k.slice(8,10)+'/'+k.slice(5,7)};
+const locale=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'T'+hm(d);
+const testo=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function disegnaProssimi(L){
+  const ora=locale(new Date()),noto=!!(L&&Array.isArray(L.programma));
+  const P=(noto?L.programma:[]).filter(p=>p.inizio&&(p.fine?p.fine>=ora:p.inizio.slice(0,10)>=ora.slice(0,10))&&!/annullat/i.test(p.stato||'')).sort((a,b)=>a.inizio<b.inizio?-1:1);
+  const oggi=ora.slice(0,10),M=(meteo||[]).filter(m=>m.g>=oggi);
+  document.getElementById('meteo').innerHTML=M.length?M.map(m=>{
+    const s=[];let c='';
+    P.forEach(p=>{const a=p.inizio.slice(0,10),z=p.fine?p.fine.slice(0,10):null;
+      if(a===m.g){s.push('modifica alle '+p.inizio.slice(11,16));c=' cambia'}
+      if(z===m.g){s.push('fine alle '+p.fine.slice(11,16));c=' cambia'}});
+    return `<div class="tile${c}"><div class="k">${m.g===oggi?'oggi':giornoBreve(m.g)}</div><div class="v">${f1(m.min)} / ${f1(m.max)}</div><div class="s">${s.length?'riscaldamento: '+s.join(', '):'min / max °C'}</div></div>`}).join(''):`<p class="mute">${meteoErr?'Previsioni non disponibili, nuovo tentativo tra poco.':'Previsioni in caricamento…'}</p>`;
+  const q=x=>giornoBreve(x.slice(0,10))+' ore '+x.slice(11,16);
+  document.getElementById('progr').innerHTML=!noto?'<p class="mute">Programma non disponibile.</p>':!P.length?'<p>Nessuna modifica programmata.</p>':P.map(p=>{
+    const v=[p.boost!=null?'boost '+p.boost+' °C':'boost spento',p.mantenimento!=null?'mantenimento '+p.mantenimento+' °C':''].filter(Boolean).join(', ');
+    const st=p.inizio<=ora&&!/confermare/i.test(p.stato||'')?'in corso':(p.stato||'programmata');
+    return `<div class="riga"><b>${p.fine?'Da '+q(p.inizio)+' a '+q(p.fine):'Da '+q(p.inizio)}</b> <span class="pill">${testo(st)}</span><br>${v} (acqua del pavimento)${p.nota?'<br><span class="small">'+testo(p.nota)+'</span>':''}</div>`}).join('');
+  leggiMeteo();
+}
 function tutto(L){
   let ult=null;
   if(L){[L.adesso,L.presenza,L.luce,L.umidita,L.robot].forEach(o=>Object.values(o||{}).forEach(x=>{if(x&&x.t){const d=new Date(x.t);if(!ult||d>ult)ult=d}}));
@@ -256,7 +296,7 @@ function tutto(L){
   const fmt=d=>d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'})+' alle '+hm(d);
   document.getElementById('agg').textContent=ult?'ultimo dato raccolto: '+fmt(ult):'dati in tempo reale non disponibili';
   if(ult){const v=(Date.now()-ult)/60000;document.getElementById('agg').className=v>60?'bad':'';}
-  disegnaAdesso(L);disegnaAmbienti(L);disegnaSicur(L);disegnaRisc(L);grafTemp(L);
+  disegnaAdesso(L);disegnaProssimi(L);disegnaAmbienti(L);disegnaSicur(L);disegnaRisc(L);grafTemp(L);
 }
 // accesso: utente e password si verificano nello script; qui resta solo un codice di accesso
 const el=id=>document.getElementById(id),MEM='palestra_accesso';
